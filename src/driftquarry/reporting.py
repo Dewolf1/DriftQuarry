@@ -637,6 +637,14 @@ footer { text-align: center; color: var(--muted); font-size: 0.78rem; margin-top
 """
 
 
+def _has_distribution(f: FeatureDriftReport) -> bool:
+    if f.feature_type == "numeric":
+        hist = f.numeric.histogram if f.numeric is not None else None
+        return hist is not None and bool(hist.baseline_density)
+    dist = f.categorical.distribution if f.categorical is not None else None
+    return dist is not None and bool(dist.categories)
+
+
 def _render_window_body(report: ComparisonReport, top_k_charts: int = 6) -> str:
     n_feat_alerts = sum(1 for f in report.ranked_features if f.alert)
     n_miss_alerts = sum(1 for f in report.ranked_features if f.missingness.alert)
@@ -685,6 +693,21 @@ def _render_window_body(report: ComparisonReport, top_k_charts: int = 6) -> str:
     for f in report.ranked_features[:top_k_charts]:
         svg = _svg_numeric_histogram(f) if f.feature_type == "numeric" else _svg_categorical_bars(f)
         dist_charts.append(f'<div class="chart-box">{svg}</div>')
+
+    dist_chart_note = ""
+    n_features = len(report.ranked_features)
+    if n_features > len(dist_charts):
+        summary = f"Showing top {len(dist_charts)} of {n_features} features"
+        # Some ranked features have no plottable distribution; preserve their
+        # existing placeholder cards without counting them as actual plots.
+        n_chartable = sum(_has_distribution(f) for f in report.ranked_features)
+        if n_chartable != n_features:
+            n_plotted = sum(_has_distribution(f) for f in report.ranked_features[:top_k_charts])
+            summary += f" ({n_plotted} of {n_chartable} available distributions plotted)"
+        dist_chart_note = (
+            f'\n  <p class="muted">{summary}; see the feature table or JSON report '
+            "for remaining features.</p>"
+        )
 
     # Performance card
     if not report.performance.available:
@@ -803,7 +826,7 @@ def _render_window_body(report: ComparisonReport, top_k_charts: int = 6) -> str:
 </div>
 
 <div class="card">
-  <h2>Before / After Feature Distributions (Top {len(dist_charts)})</h2>
+  <h2>Before / After Feature Distributions (Top {len(dist_charts)})</h2>{dist_chart_note}
   <div class="legend">
     <span><span class="swatch" style="background:{_COL_BASE};"></span>Baseline</span>
     <span><span class="swatch" style="background:{_COL_CURR};"></span>Current</span>

@@ -1,0 +1,42 @@
+# Local virtual environments
+.venv/
+venv/
+env/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local prompt & private scratch files
+ANTIGRAVITY_PROMPT.md
+*.local.*
+.env
+.env.*
+*.pem
+*.key
+*.pkl
+*.pickle
+*.joblib
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local demo and release scratch
+demo-out/
+independent-demo-out/
+LOCAL_RELEASE_ISSUES.md

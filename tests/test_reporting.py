@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 
 import pandas as pd
+import pytest
 
 from driftquarry.config import Config
+from driftquarry.models import ComparisonReport
 from driftquarry.pipeline import compare_dataframes
 from driftquarry.reporting import render_html, render_json, render_markdown
 from tests.conftest import make_synthetic_frame
@@ -43,3 +45,45 @@ def test_reports_are_byte_deterministic_and_exclude_source_rows() -> None:
     assert "https://" not in h1
     assert "<svg" in h1
     assert pd.notna(curr.loc[0, "x1"])
+
+
+def _report_with_features(n_features: int, *, unavailable: bool = False) -> ComparisonReport:
+    base = make_synthetic_frame(seed=7, n=60)
+    curr = make_synthetic_frame(seed=8, n=60, x1_shift=0.9)
+    for i in range(n_features - 3 - int(unavailable)):
+        base[f"extra_{i}"] = pd.Series(range(60), dtype="float64") + i
+        curr[f"extra_{i}"] = base[f"extra_{i}"] + i + 1
+    if unavailable:
+        base["unavailable"] = float("nan")
+        curr["unavailable"] = float("nan")
+    return compare_dataframes(base, curr, Config(seed=42), window_name="chart_limit")
+
+
+@pytest.mark.parametrize("n_features", [5, 6, 8])
+def test_distribution_chart_truncation_is_disclosed(n_features: int) -> None:
+    report = _report_with_features(n_features)
+    assert len(report.ranked_features) == n_features
+    html = render_html(report)
+    shown = min(n_features, 6)
+    section = html.split("Before / After Feature Distributions", 1)[1].split(
+        "Missingness Shift Signal", 1
+    )[0]
+    assert f"(Top {shown})</h2>" in section
+    assert section.count('<svg class="chart-svg"') == shown
+    message = f"Showing top {shown} of {n_features} features; see the feature table or JSON report for remaining features."
+    if n_features > 6:
+        assert message in section
+    else:
+        assert "see the feature table or JSON report for remaining features" not in section
+
+
+def test_chart_truncation_distinguishes_unavailable_distributions() -> None:
+    report = _report_with_features(8, unavailable=True)
+    assert len(report.ranked_features) == 8
+    html = render_html(report)
+    section = html.split("Before / After Feature Distributions", 1)[1].split(
+        "Missingness Shift Signal", 1
+    )[0]
+    plotted = section.count('<svg class="chart-svg"')
+    assert "Showing top 6 of 8 features" in section
+    assert f"({plotted} of 7 available distributions plotted)" in section
